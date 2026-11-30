@@ -164,3 +164,308 @@ document
     );
 
   });
+
+
+/* =========================================================
+   ANALOG CROSSBAR BACKGROUND
+   y = Wx + b computed with current:
+   Ohm's law at each crosspoint (I = G * V), Kirchhoff's
+   current law down each column (currents add), and the
+   bias b as one extra row held at 1.
+========================================================= */
+
+const crossCanvas =
+  document.getElementById("crossbar");
+
+const crossCtx =
+  crossCanvas.getContext("2d");
+
+const CROSS_INPUTS = 6;
+const CROSS_OUTPUTS = 6;
+
+const crossHash = n => {
+
+  const s = Math.sin(n * 12.9898) * 43758.5453;
+
+  return s - Math.floor(s);
+
+};
+
+/* rows 0..N-1 hold W, row N holds b */
+
+const crossG = [];
+
+for (let i = 0; i <= CROSS_INPUTS; i++) {
+
+  const row = [];
+
+  for (let j = 0; j < CROSS_OUTPUTS; j++) {
+
+    const g = 0.15 + 0.85 * crossHash(i * 31 + j * 7 + 1);
+
+    row.push(i === CROSS_INPUTS ? g * 0.5 : g);
+
+  }
+
+  crossG.push(row);
+
+}
+
+const crossInput = (i, t) =>
+  i === CROSS_INPUTS
+    ? 1
+    : 0.5 + 0.5 * Math.sin(t * (0.5 + 0.12 * i) + i * 1.7);
+
+const clamp01 = v => Math.min(1, Math.max(0, v));
+
+let crossWidth = 0;
+let crossHeight = 0;
+
+function resizeCross() {
+
+  const dpr =
+    Math.min(window.devicePixelRatio || 1, 2);
+
+  crossWidth = window.innerWidth;
+  crossHeight = window.innerHeight;
+
+  crossCanvas.width = crossWidth * dpr;
+  crossCanvas.height = crossHeight * dpr;
+
+  crossCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+}
+
+function drawCross(t) {
+
+  const N = CROSS_INPUTS;
+  const M = CROSS_OUTPUTS;
+
+  const navHeight = 80;
+  const availableHeight = crossHeight - navHeight;
+
+  const p = Math.min(
+    crossWidth / (M + 3.5),
+    availableHeight / (N + 4.8),
+    90
+  );
+
+  const x0 = (crossWidth - (M - 1) * p) / 2;
+  const y0 =
+    navHeight +
+    (availableHeight - (N + 4) * p) / 2 +
+    0.9 * p;
+
+  const colX = j => x0 + j * p;
+  const rowY = i => y0 + i * p;
+  const outY = rowY(N) + 1.1 * p;
+  const meter = 1.2 * p;
+
+  const x = [];
+
+  for (let i = 0; i <= N; i++) x.push(crossInput(i, t));
+
+  /* partial[i][j] = current in column j just below row i */
+
+  const partial = [];
+
+  for (let i = 0; i <= N; i++) {
+
+    partial.push(
+      crossG[i].map((g, j) =>
+        g * x[i] + (i ? partial[i - 1][j] : 0)
+      )
+    );
+
+  }
+
+  /* remain[i][j] = conductance still ahead of column j in row i */
+
+  const remain = crossG.map(row =>
+    row.map((_, j) =>
+      row.slice(j).reduce((a, b) => a + b, 0)
+    )
+  );
+
+  const columnScale = 3.5;
+
+  const rgb =
+    document.body.classList.contains("light")
+      ? "17, 17, 17"
+      : "255, 255, 255";
+
+  const ctx = crossCtx;
+
+  ctx.clearRect(0, 0, crossWidth, crossHeight);
+
+  ctx.lineCap = "butt";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = `rgba(${rgb}, 0.07)`;
+
+  ctx.beginPath();
+
+  for (let i = 0; i <= N; i++) {
+
+    ctx.moveTo(x0 - p, rowY(i));
+    ctx.lineTo(colX(M - 1), rowY(i));
+
+  }
+
+  for (let j = 0; j < M; j++) {
+
+    ctx.moveTo(colX(j), rowY(0));
+    ctx.lineTo(colX(j), outY);
+
+  }
+
+  ctx.stroke();
+
+  const flow = (x1, y1, x2, y2, mag, s0) => {
+
+    if (mag < 0.02) return;
+
+    const dash = 1 + 7 * mag;
+
+    ctx.setLineDash([dash, 12 - dash]);
+    ctx.lineDashOffset = s0 - t * 30;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgba(${rgb}, ${0.1 + 0.4 * mag})`;
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+  };
+
+  for (let i = 0; i <= N; i++) {
+
+    for (let j = 0; j < M; j++) {
+
+      flow(
+        colX(j) - p, rowY(i),
+        colX(j), rowY(i),
+        clamp01(x[i] * remain[i][j] / M),
+        j * p
+      );
+
+    }
+
+  }
+
+  for (let j = 0; j < M; j++) {
+
+    for (let i = 0; i <= N; i++) {
+
+      flow(
+        colX(j), rowY(i),
+        colX(j), i === N ? outY : rowY(i + 1),
+        clamp01(partial[i][j] / columnScale),
+        i * p
+      );
+
+    }
+
+  }
+
+  ctx.setLineDash([]);
+
+  for (let i = 0; i <= N; i++) {
+
+    ctx.fillStyle = `rgba(${rgb}, ${0.15 + 0.4 * x[i]})`;
+
+    ctx.beginPath();
+    ctx.arc(x0 - p, rowY(i), 2 + 2 * x[i], 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let j = 0; j < M; j++) {
+
+      const g = crossG[i][j];
+
+      ctx.fillStyle =
+        `rgba(${rgb}, ${0.1 + 0.4 * g * x[i]})`;
+
+      ctx.beginPath();
+      ctx.arc(colX(j), rowY(i), 1.5 + 2.5 * g, 0, Math.PI * 2);
+      ctx.fill();
+
+    }
+
+  }
+
+  for (let j = 0; j < M; j++) {
+
+    const len = clamp01(partial[N][j] / columnScale) * meter;
+
+    ctx.fillStyle = `rgba(${rgb}, 0.06)`;
+    ctx.fillRect(colX(j) - 2, outY, 4, meter);
+
+    ctx.fillStyle = `rgba(${rgb}, 0.35)`;
+    ctx.fillRect(colX(j) - 2, outY, 4, len);
+
+    ctx.fillStyle = `rgba(${rgb}, 0.6)`;
+
+    ctx.beginPath();
+    ctx.arc(colX(j), outY + len, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+  }
+
+  ctx.fillStyle = `rgba(${rgb}, 0.35)`;
+  ctx.font = "12px ui-monospace, Consolas, monospace";
+  ctx.textBaseline = "middle";
+
+  ctx.textAlign = "center";
+  ctx.fillText("x", x0 - p, rowY(0) - 0.6 * p);
+  ctx.fillText("W", x0 + (M - 1) * p / 2, rowY(0) - 0.6 * p);
+
+  ctx.textAlign = "right";
+  ctx.fillText("y", x0 - 0.5 * p, outY + meter / 2);
+
+  ctx.textAlign = "left";
+  ctx.fillText("b", colX(M - 1) + 0.6 * p, rowY(N));
+
+}
+
+resizeCross();
+
+const reducedMotion =
+  window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+
+if (reducedMotion) {
+
+  drawCross(4);
+
+  window.addEventListener("resize", () => {
+
+    resizeCross();
+
+    drawCross(4);
+
+  });
+
+} else {
+
+  window.addEventListener("resize", resizeCross);
+
+  let crossTime = 0;
+  let crossLast = performance.now();
+
+  const crossFrame = now => {
+
+    crossTime += Math.min(now - crossLast, 50) / 1000;
+
+    crossLast = now;
+
+    drawCross(crossTime);
+
+    requestAnimationFrame(crossFrame);
+
+  };
+
+  requestAnimationFrame(crossFrame);
+
+}

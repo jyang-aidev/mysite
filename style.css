@@ -79,6 +79,25 @@ body.light {
 
 
 /* =========================================================
+   ANALOG CROSSBAR BACKGROUND
+========================================================= */
+
+#crossbar {
+
+  position: fixed;
+
+  inset: 0;
+
+  width: 100%;
+  height: 100%;
+
+  z-index: -1;
+
+  pointer-events: none;
+}
+
+
+/* =========================================================
    NAVBAR
 ========================================================= */
 
@@ -702,7 +721,12 @@ body.light .ai-card {
       )
     );
 
-  background: var(--surface);
+  background:
+    color-mix(
+      in srgb,
+      var(--surface) 78%,
+      transparent
+    );
 }
 
 .section-label {
