@@ -247,7 +247,7 @@ function drawCross(t) {
   const p = Math.min(
     crossWidth / (M + 3.5),
     availableHeight / (N + 4.8),
-    90
+    110
   );
 
   const x0 = (crossWidth - (M - 1) * p) / 2;
@@ -301,7 +301,7 @@ function drawCross(t) {
   ctx.lineCap = "butt";
   ctx.lineWidth = 1;
   ctx.setLineDash([]);
-  ctx.strokeStyle = `rgba(${rgb}, 0.07)`;
+  ctx.strokeStyle = `rgba(${rgb}, 0.16)`;
 
   ctx.beginPath();
 
@@ -325,12 +325,12 @@ function drawCross(t) {
 
     if (mag < 0.02) return;
 
-    const dash = 1 + 7 * mag;
+    const dash = 2 + 8 * mag;
 
     ctx.setLineDash([dash, 12 - dash]);
     ctx.lineDashOffset = s0 - t * 30;
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = `rgba(${rgb}, ${0.1 + 0.4 * mag})`;
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = `rgba(${rgb}, ${0.25 + 0.6 * mag})`;
 
     ctx.beginPath();
     ctx.moveTo(x1, y1);
@@ -373,10 +373,10 @@ function drawCross(t) {
 
   for (let i = 0; i <= N; i++) {
 
-    ctx.fillStyle = `rgba(${rgb}, ${0.15 + 0.4 * x[i]})`;
+    ctx.fillStyle = `rgba(${rgb}, ${0.3 + 0.6 * x[i]})`;
 
     ctx.beginPath();
-    ctx.arc(x0 - p, rowY(i), 2 + 2 * x[i], 0, Math.PI * 2);
+    ctx.arc(x0 - p, rowY(i), 3 + 3 * x[i], 0, Math.PI * 2);
     ctx.fill();
 
     for (let j = 0; j < M; j++) {
@@ -384,10 +384,10 @@ function drawCross(t) {
       const g = crossG[i][j];
 
       ctx.fillStyle =
-        `rgba(${rgb}, ${0.1 + 0.4 * g * x[i]})`;
+        `rgba(${rgb}, ${0.25 + 0.65 * g * x[i]})`;
 
       ctx.beginPath();
-      ctx.arc(colX(j), rowY(i), 1.5 + 2.5 * g, 0, Math.PI * 2);
+      ctx.arc(colX(j), rowY(i), 2.5 + 3.5 * g, 0, Math.PI * 2);
       ctx.fill();
 
     }
@@ -398,22 +398,22 @@ function drawCross(t) {
 
     const len = clamp01(partial[N][j] / columnScale) * meter;
 
-    ctx.fillStyle = `rgba(${rgb}, 0.06)`;
-    ctx.fillRect(colX(j) - 2, outY, 4, meter);
-
-    ctx.fillStyle = `rgba(${rgb}, 0.35)`;
-    ctx.fillRect(colX(j) - 2, outY, 4, len);
+    ctx.fillStyle = `rgba(${rgb}, 0.12)`;
+    ctx.fillRect(colX(j) - 3, outY, 6, meter);
 
     ctx.fillStyle = `rgba(${rgb}, 0.6)`;
+    ctx.fillRect(colX(j) - 3, outY, 6, len);
+
+    ctx.fillStyle = `rgba(${rgb}, 0.9)`;
 
     ctx.beginPath();
-    ctx.arc(colX(j), outY + len, 2.5, 0, Math.PI * 2);
+    ctx.arc(colX(j), outY + len, 4, 0, Math.PI * 2);
     ctx.fill();
 
   }
 
-  ctx.fillStyle = `rgba(${rgb}, 0.35)`;
-  ctx.font = "12px ui-monospace, Consolas, monospace";
+  ctx.fillStyle = `rgba(${rgb}, 0.65)`;
+  ctx.font = "600 14px ui-monospace, Consolas, monospace";
   ctx.textBaseline = "middle";
 
   ctx.textAlign = "center";
