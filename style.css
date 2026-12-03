@@ -1117,6 +1117,12 @@ body.light .ai-card {
   gap: 20px;
 }
 
+.highlights-grid.three {
+
+  grid-template-columns:
+    repeat(3,1fr);
+}
+
 .highlight {
 
   border-top:
@@ -1333,7 +1339,8 @@ footer {
     grid-template-columns: 1fr;
   }
 
-  .highlights-grid {
+  .highlights-grid,
+  .highlights-grid.three {
 
     grid-template-columns:
       1fr
@@ -1390,7 +1397,8 @@ footer {
     min-height: 430px;
   }
 
-  .highlights-grid {
+  .highlights-grid,
+  .highlights-grid.three {
 
     grid-template-columns: 1fr;
   }
