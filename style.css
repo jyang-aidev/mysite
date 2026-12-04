@@ -1001,7 +1001,18 @@ body.light .ai-card {
   stroke-dasharray: 4 3;
 }
 
-.diagram .badge circle { fill: var(--text); }
+.diagram .badge circle,
+.diagram .badge-dot { fill: var(--text); }
+
+.diagram .badge-num {
+
+  fill: var(--background);
+
+  font-size: 13px;
+  font-weight: 700;
+
+  text-anchor: middle;
+}
 
 .diagram .badge text {
 

@@ -1071,6 +1071,103 @@
               difficult engineering problems.
             </p>
 
+            <figure class="figure">
+
+              <svg
+                class="diagram"
+                viewBox="0 0 760 360"
+                role="img"
+                aria-label="Sketch of an AI data center satellite in orbit above Earth, marking the six challenges. 1: radiator panels release heat as infrared. 2: solar arrays collect sunlight and need batteries. 3: cosmic rays and solar particles can flip stored bits. 4: a laser or radio link to Earth adds delay. 5: launching and repairing the hardware is expensive. 6: space debris can hit the satellite."
+              >
+
+                <defs>
+                  <marker
+                    id="arrow-dc"
+                    viewBox="0 0 10 10"
+                    refX="8"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
+                  >
+                    <path class="arrowhead" d="M0 0 L10 5 L0 10 z" />
+                  </marker>
+                </defs>
+
+                <circle class="box" cx="380" cy="700" r="410" />
+                <text class="tag middle" x="380" y="338">EARTH</text>
+                <text class="tag" x="20" y="346">A DATA CENTER IN ORBIT</text>
+
+                <circle class="box" cx="60" cy="50" r="22" />
+                <text class="middle muted sm" x="60" y="92">Sunlight</text>
+                <path class="line thin" d="M88 60 L 181 132" marker-end="url(#arrow-dc)" />
+                <path class="line thin" d="M80 78 L 181 152" marker-end="url(#arrow-dc)" />
+
+                <rect class="box" x="185" y="130" width="140" height="40" />
+                <path class="ground" d="M220 130V170M255 130V170M290 130V170" />
+                <path class="line" d="M325 150 H 335" />
+
+                <rect class="box" x="335" y="115" width="90" height="70" rx="6" />
+                <text class="middle strong" x="380" y="146">AI compute</text>
+                <text class="middle muted sm" x="380" y="166">GPUs</text>
+
+                <path class="line" d="M425 150 H 435" />
+                <rect class="box" x="435" y="130" width="140" height="40" />
+                <path class="ground" d="M470 130V170M505 130V170M540 130V170" />
+
+                <circle class="badge-dot" cx="172" cy="196" r="11" />
+                <text class="badge-num" x="172" y="200">2</text>
+                <text class="sm" x="190" y="200">Solar array + batteries</text>
+
+                <circle class="badge-dot" cx="302" cy="20" r="11" />
+                <text class="badge-num" x="302" y="24">3</text>
+                <text class="sm" x="318" y="24">Cosmic rays and solar particles</text>
+                <path class="line thin" d="M345 36 L 360 111" marker-end="url(#arrow-dc)" />
+                <path class="line thin" d="M380 36 V 111" marker-end="url(#arrow-dc)" />
+                <path class="line thin" d="M415 36 L 402 111" marker-end="url(#arrow-dc)" />
+                <text class="muted sm" x="440" y="74">single-event upset:</text>
+                <text class="muted sm" x="440" y="92">a stored 0 flips to 1</text>
+
+                <path class="line thin" d="M470 174 V 204" marker-end="url(#arrow-dc)" />
+                <path class="line thin" d="M505 174 V 204" marker-end="url(#arrow-dc)" />
+                <path class="line thin" d="M540 174 V 204" marker-end="url(#arrow-dc)" />
+                <circle class="badge-dot" cx="472" cy="226" r="11" />
+                <text class="badge-num" x="472" y="230">1</text>
+                <text class="sm" x="490" y="230">Heat leaves as infrared</text>
+
+                <path class="line thin" d="M380 188 V 286" marker-start="url(#arrow-dc)" marker-end="url(#arrow-dc)" />
+                <circle class="badge-dot" cx="402" cy="252" r="11" />
+                <text class="badge-num" x="402" y="256">4</text>
+                <text class="sm" x="420" y="256">Laser or radio link</text>
+                <text class="muted sm" x="420" y="274">plus signal delay</text>
+
+                <path class="rocket" d="M215 222 l7 12 v24 h-14 v-24 z" />
+                <path class="line thin" d="M215 322 V 264" marker-end="url(#arrow-dc)" />
+                <circle class="badge-dot" cx="244" cy="264" r="11" />
+                <text class="badge-num" x="244" y="268">5</text>
+                <text class="sm" x="260" y="268">Launch and repair</text>
+                <text class="muted sm" x="260" y="286">are expensive</text>
+
+                <rect class="pad" x="640" y="118" width="6" height="6" />
+                <rect class="pad" x="668" y="150" width="5" height="5" />
+                <rect class="pad" x="650" y="180" width="6" height="6" />
+                <rect class="pad" x="702" y="128" width="5" height="5" />
+                <rect class="pad" x="690" y="170" width="6" height="6" />
+                <path class="line thin" d="M712 100 L 604 138" marker-end="url(#arrow-dc)" />
+                <circle class="badge-dot" cx="640" cy="228" r="11" />
+                <text class="badge-num" x="640" y="232">6</text>
+                <text class="sm" x="656" y="232">Space debris</text>
+
+              </svg>
+
+              <figcaption>
+                A sketch of an orbiting AI data center and the six
+                challenges below, not to scale. The numbers match the
+                sections.
+              </figcaption>
+
+            </figure>
+
             <p><strong>1. Cooling: How Can We Remove Heat in Space?</strong></p>
 
             <p>
