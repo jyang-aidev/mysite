@@ -168,10 +168,15 @@ document
 
 /* =========================================================
    ANALOG CROSSBAR BACKGROUND
-   y = Wx + b computed with current:
-   Ohm's law at each crosspoint (I = G * V), Kirchhoff's
-   current law down each column (currents add), and the
-   bias b as one extra row held at 1.
+   Understanding how things work by making them work:
+   the circuit builds itself, powers on, traces how one
+   input flows through one weight into an output, then is
+   taken apart and rebuilt.
+
+   It computes y = Wx + b with current: Ohm's law at each
+   crosspoint (I = G * V), Kirchhoff's current law down each
+   column (currents add), and the bias b as one extra row
+   held at 1.
 ========================================================= */
 
 const crossCanvas =
@@ -183,6 +188,12 @@ const crossCtx =
 const CROSS_INPUTS = 6;
 const CROSS_OUTPUTS = 6;
 
+const CROSS_BUILD = 5;
+const CROSS_RUN = 11;
+const CROSS_TEAR = 4;
+const CROSS_CYCLE = CROSS_BUILD + CROSS_RUN + CROSS_TEAR;
+const CROSS_PROBE = 2.5;
+
 const crossHash = n => {
 
   const s = Math.sin(n * 12.9898) * 43758.5453;
@@ -190,6 +201,8 @@ const crossHash = n => {
   return s - Math.floor(s);
 
 };
+
+const crossSmooth = u => u * u * (3 - 2 * u);
 
 /* rows 0..N-1 hold W, row N holds b */
 
@@ -261,6 +274,42 @@ function drawCross(t) {
   const outY = rowY(N) + 1.1 * p;
   const meter = 1.2 * p;
 
+  /* build / run / take-apart cycle */
+
+  const m = t % CROSS_CYCLE;
+  const runTime = m - CROSS_BUILD;
+
+  let built = 1;
+  let power = 0;
+
+  if (m < CROSS_BUILD) {
+
+    built = crossSmooth(m / CROSS_BUILD);
+
+  } else if (runTime < CROSS_RUN) {
+
+    power = clamp01(Math.min(runTime, CROSS_RUN - runTime));
+
+  } else {
+
+    built =
+      1 - crossSmooth((runTime - CROSS_RUN) / CROSS_TEAR);
+
+  }
+
+  const rowProgress = i => clamp01((built - i * 0.06) / 0.45);
+  const colProgress = j => clamp01((built - 0.1 - j * 0.06) / 0.45);
+
+  const deviceProgress = (i, j) =>
+    clamp01(
+      Math.min(
+        rowProgress(i) - (j + 1) / M,
+        colProgress(j) - i / (N + 1.1)
+      ) * 8
+    );
+
+  const labelProgress = clamp01((built - 0.85) * 8);
+
   const x = [];
 
   for (let i = 0; i <= N; i++) x.push(crossInput(i, t));
@@ -307,19 +356,67 @@ function drawCross(t) {
 
   for (let i = 0; i <= N; i++) {
 
-    ctx.moveTo(x0 - p, rowY(i));
-    ctx.lineTo(colX(M - 1), rowY(i));
+    const rp = rowProgress(i);
+
+    if (rp > 0) {
+
+      ctx.moveTo(x0 - p, rowY(i));
+      ctx.lineTo(x0 - p + rp * M * p, rowY(i));
+
+    }
 
   }
 
   for (let j = 0; j < M; j++) {
 
-    ctx.moveTo(colX(j), rowY(0));
-    ctx.lineTo(colX(j), outY);
+    const cp = colProgress(j);
+
+    if (cp > 0) {
+
+      ctx.moveTo(colX(j), rowY(0));
+      ctx.lineTo(colX(j), rowY(0) + cp * (outY - rowY(0)));
+
+    }
 
   }
 
   ctx.stroke();
+
+  ctx.fillStyle = `rgba(${rgb}, 0.9)`;
+
+  for (let i = 0; i <= N; i++) {
+
+    const rp = rowProgress(i);
+
+    if (rp > 0 && rp < 1) {
+
+      ctx.beginPath();
+      ctx.arc(x0 - p + rp * M * p, rowY(i), 3, 0, Math.PI * 2);
+      ctx.fill();
+
+    }
+
+  }
+
+  for (let j = 0; j < M; j++) {
+
+    const cp = colProgress(j);
+
+    if (cp > 0 && cp < 1) {
+
+      ctx.beginPath();
+      ctx.arc(
+        colX(j),
+        rowY(0) + cp * (outY - rowY(0)),
+        3,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+    }
+
+  }
 
   const flow = (x1, y1, x2, y2, mag, s0) => {
 
@@ -339,31 +436,35 @@ function drawCross(t) {
 
   };
 
-  for (let i = 0; i <= N; i++) {
-
-    for (let j = 0; j < M; j++) {
-
-      flow(
-        colX(j) - p, rowY(i),
-        colX(j), rowY(i),
-        clamp01(x[i] * remain[i][j] / M),
-        j * p
-      );
-
-    }
-
-  }
-
-  for (let j = 0; j < M; j++) {
+  if (power > 0) {
 
     for (let i = 0; i <= N; i++) {
 
-      flow(
-        colX(j), rowY(i),
-        colX(j), i === N ? outY : rowY(i + 1),
-        clamp01(partial[i][j] / columnScale),
-        i * p
-      );
+      for (let j = 0; j < M; j++) {
+
+        flow(
+          colX(j) - p, rowY(i),
+          colX(j), rowY(i),
+          clamp01(x[i] * remain[i][j] / M) * power,
+          j * p
+        );
+
+      }
+
+    }
+
+    for (let j = 0; j < M; j++) {
+
+      for (let i = 0; i <= N; i++) {
+
+        flow(
+          colX(j), rowY(i),
+          colX(j), i === N ? outY : rowY(i + 1),
+          clamp01(partial[i][j] / columnScale) * power,
+          i * p
+        );
+
+      }
 
     }
 
@@ -373,21 +474,27 @@ function drawCross(t) {
 
   for (let i = 0; i <= N; i++) {
 
-    ctx.fillStyle = `rgba(${rgb}, ${0.3 + 0.6 * x[i]})`;
+    const ip = clamp01(rowProgress(i) * 6);
+
+    ctx.fillStyle =
+      `rgba(${rgb}, ${(0.3 + 0.6 * x[i] * power) * ip})`;
 
     ctx.beginPath();
-    ctx.arc(x0 - p, rowY(i), 3 + 3 * x[i], 0, Math.PI * 2);
+    ctx.arc(x0 - p, rowY(i), (3 + 3 * x[i] * power) * ip, 0, Math.PI * 2);
     ctx.fill();
 
     for (let j = 0; j < M; j++) {
 
       const g = crossG[i][j];
+      const dv = deviceProgress(i, j);
+
+      if (dv <= 0) continue;
 
       ctx.fillStyle =
-        `rgba(${rgb}, ${0.25 + 0.65 * g * x[i]})`;
+        `rgba(${rgb}, ${(0.25 + 0.65 * g * x[i] * power) * dv})`;
 
       ctx.beginPath();
-      ctx.arc(colX(j), rowY(i), 2.5 + 3.5 * g, 0, Math.PI * 2);
+      ctx.arc(colX(j), rowY(i), (2.5 + 3.5 * g) * dv, 0, Math.PI * 2);
       ctx.fill();
 
     }
@@ -396,23 +503,82 @@ function drawCross(t) {
 
   for (let j = 0; j < M; j++) {
 
-    const len = clamp01(partial[N][j] / columnScale) * meter;
+    const op = clamp01((colProgress(j) - 0.85) * 8);
 
-    ctx.fillStyle = `rgba(${rgb}, 0.12)`;
+    if (op <= 0) continue;
+
+    const len =
+      clamp01(partial[N][j] / columnScale) * meter * power;
+
+    ctx.fillStyle = `rgba(${rgb}, ${0.12 * op})`;
     ctx.fillRect(colX(j) - 3, outY, 6, meter);
 
     ctx.fillStyle = `rgba(${rgb}, 0.6)`;
     ctx.fillRect(colX(j) - 3, outY, 6, len);
 
-    ctx.fillStyle = `rgba(${rgb}, 0.9)`;
+    ctx.fillStyle = `rgba(${rgb}, ${0.9 * op})`;
 
     ctx.beginPath();
-    ctx.arc(colX(j), outY + len, 4, 0, Math.PI * 2);
+    ctx.arc(colX(j), outY + len, 4 * op, 0, Math.PI * 2);
     ctx.fill();
 
   }
 
-  ctx.fillStyle = `rgba(${rgb}, 0.65)`;
+  /* probe: follow one input through one weight into one output */
+
+  if (power > 0) {
+
+    const k =
+      Math.floor(t / CROSS_CYCLE) * 5 +
+      Math.floor(runTime / CROSS_PROBE);
+
+    const u = (runTime % CROSS_PROBE) / CROSS_PROBE;
+
+    const pi = Math.floor(crossHash(k * 3 + 1) * N);
+    const pj = Math.floor(crossHash(k * 5 + 2) * M);
+
+    const env = Math.sin(Math.PI * u) * power;
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = `rgba(${rgb}, ${0.7 * env})`;
+
+    ctx.beginPath();
+    ctx.moveTo(x0 - p, rowY(pi));
+    ctx.lineTo(colX(pj), rowY(pi));
+    ctx.lineTo(colX(pj), outY);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgba(${rgb}, ${0.8 * env})`;
+
+    ctx.beginPath();
+    ctx.arc(
+      colX(pj),
+      rowY(pi),
+      7 + 3.5 * crossG[pi][pj],
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+
+    const rowLength = (pj + 1) * p;
+    const d = u * (rowLength + (outY - rowY(pi)));
+
+    ctx.fillStyle = `rgba(${rgb}, ${0.95 * env})`;
+
+    ctx.beginPath();
+    ctx.arc(
+      d <= rowLength ? x0 - p + d : colX(pj),
+      d <= rowLength ? rowY(pi) : rowY(pi) + (d - rowLength),
+      5,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+  }
+
+  ctx.fillStyle = `rgba(${rgb}, ${0.65 * labelProgress})`;
   ctx.font = "600 14px ui-monospace, Consolas, monospace";
   ctx.textBaseline = "middle";
 
@@ -437,13 +603,13 @@ const reducedMotion =
 
 if (reducedMotion) {
 
-  drawCross(4);
+  drawCross(CROSS_BUILD + 5);
 
   window.addEventListener("resize", () => {
 
     resizeCross();
 
-    drawCross(4);
+    drawCross(CROSS_BUILD + 5);
 
   });
 

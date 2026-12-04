@@ -865,6 +865,8 @@ body.light .ai-card {
 .timeline-content {
 
   max-width: 750px;
+
+  min-width: 0;
 }
 
 .timeline-content h3 {
@@ -879,6 +881,177 @@ body.light .ai-card {
   color: var(--muted);
 
   margin-bottom: 20px;
+}
+
+.timeline-content p strong {
+
+  color: var(--text);
+}
+
+.figure {
+
+  margin: 30px 0;
+
+  overflow-x: auto;
+}
+
+.figure figcaption {
+
+  margin-top: 10px;
+
+  color: var(--muted);
+
+  font-size: 13px;
+}
+
+.diagram {
+
+  display: block;
+
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+
+  border: 1px solid var(--border);
+
+  background: var(--surface);
+}
+
+.diagram text {
+
+  fill: var(--text);
+
+  font-size: 15px;
+}
+
+.diagram .muted { fill: var(--muted); }
+.diagram .strong { font-weight: 700; }
+.diagram .end { text-anchor: end; }
+.diagram .middle { text-anchor: middle; }
+
+.diagram .line {
+
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.diagram .thin {
+
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+}
+
+.diagram .burn { stroke-width: 5; }
+
+.diagram .ground {
+
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.diagram .pad { fill: var(--text); }
+
+.diagram .rocket {
+
+  fill: var(--background);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.diagram .flame { fill: var(--muted); }
+
+.diagram .arrowhead { fill: var(--text); }
+
+.diagram .sm { font-size: 12px; }
+
+.diagram .tag {
+
+  fill: var(--muted);
+
+  font-size: 11px;
+
+  letter-spacing: 1.5px;
+}
+.diagram .lg { font-size: 18px; font-weight: 700; }
+
+.diagram .box {
+
+  fill: var(--background);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.diagram .bar { fill: var(--text); }
+
+.diagram .cut {
+
+  fill: none;
+  stroke: var(--background);
+  stroke-width: 1.5;
+}
+
+.diagram .erased {
+
+  fill: var(--background);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.diagram .badge circle { fill: var(--text); }
+
+.diagram .badge text {
+
+  fill: var(--background);
+
+  font-size: 13px;
+  font-weight: 700;
+
+  text-anchor: middle;
+}
+
+.equation {
+
+  margin-bottom: 20px;
+
+  padding: 18px 24px;
+
+  border: 1px solid var(--border);
+
+  background: var(--surface);
+
+  font-family:
+    ui-monospace,
+    Consolas,
+    monospace;
+
+  font-size: 22px;
+
+  text-align: center;
+}
+
+.equation sub,
+.equation sup {
+
+  line-height: 0;
+}
+
+@media (max-width: 550px) {
+
+  .equation {
+
+    font-size: 16px;
+
+    text-align: left;
+
+    white-space: nowrap;
+
+    overflow-x: auto;
+  }
+
 }
 
 
@@ -955,6 +1128,11 @@ body.light .ai-card {
 
   border-color:
     #555;
+}
+
+.project-card:only-child {
+
+  grid-column: 1 / -1;
 }
 
 .project-card.featured {
