@@ -165,473 +165,622 @@ document
 
   });
 
-
 /* =========================================================
-   ANALOG CROSSBAR BACKGROUND
-   Understanding how things work by making them work:
-   the circuit builds itself, powers on, traces how one
-   input flows through one weight into an output, then is
-   taken apart and rebuilt.
+   FALCON 9 FIRST-STAGE RETURN BACKGROUND
+   A simplified side view of one mission, looping:
+   liftoff, stage separation, flip, boostback burn, grid-fin
+   descent, entry burn, landing burn, and touchdown.
 
-   It computes y = Wx + b with current: Ohm's law at each
-   crosspoint (I = G * V), Kirchhoff's current law down each
-   column (currents add), and the bias b as one extra row
-   held at 1.
+   The motion follows Newton's third law: every burn pushes
+   gas one way and the rocket the other way. Altitude and
+   speed readouts are illustrative, not real telemetry.
 ========================================================= */
 
-const crossCanvas =
-  document.getElementById("crossbar");
+const bgCanvas = document.getElementById("backdrop");
+const bgCtx = bgCanvas.getContext("2d");
 
-const crossCtx =
-  crossCanvas.getContext("2d");
+/* timeline in seconds */
 
-const CROSS_INPUTS = 6;
-const CROSS_OUTPUTS = 6;
+const T_LIFTOFF = 1.5;
+const T_MECO = 7;
+const T_SEP = 7.5;
+const T_FLIP1 = 7.8;
+const T_BOOST = 9.3;
+const T_FLIP2 = 10.6;
+const T_APEX = 11;
+const T_FINS = 12.3;
+const T_LAND = 24;
+const T_CYCLE = 27;
 
-const CROSS_BUILD = 5;
-const CROSS_RUN = 11;
-const CROSS_TEAR = 4;
-const CROSS_CYCLE = CROSS_BUILD + CROSS_RUN + CROSS_TEAR;
-const CROSS_PROBE = 2.5;
+const TAU_ENTRY = [0.3, 0.42];
+const TAU_LANDING_BURN = 0.65;
+const T_LEGS = 22.4;
 
-const crossHash = n => {
+const PHASES = [
+  [0, "READY FOR LAUNCH"],
+  [T_LIFTOFF, "LIFTOFF"],
+  [4.5, "ASCENT"],
+  [T_MECO, "MAIN ENGINE CUTOFF"],
+  [T_SEP, "STAGE SEPARATION"],
+  [T_FLIP1, "FLIP MANEUVER"],
+  [T_BOOST, "BOOSTBACK BURN"],
+  [T_FLIP2, "FLIP TO ENGINES-FIRST"],
+  [T_FINS, "GRID FINS DEPLOY"],
+  [14.9, "ENTRY BURN"],
+  [16.6, "FALLING BACK TO EARTH"],
+  [19.45, "LANDING BURN"],
+  [T_LEGS, "LEGS DEPLOY"],
+  [T_LAND, "TOUCHDOWN"]
+];
 
-  const s = Math.sin(n * 12.9898) * 43758.5453;
+const bgClamp = v => Math.min(1, Math.max(0, v));
+const bgLerp = (a, b, u) => a + (b - a) * u;
+const bgSmooth = u => bgClamp(u) * bgClamp(u) * (3 - 2 * bgClamp(u));
 
-  return s - Math.floor(s);
+/* cubic Bezier path, sampled so position follows arc length */
 
-};
+function bgPath(p0, p1, p2, p3) {
 
-const crossSmooth = u => u * u * (3 - 2 * u);
+  const pts = [];
+  const cum = [0];
 
-/* rows 0..N-1 hold W, row N holds b */
+  for (let i = 0; i <= 60; i++) {
 
-const crossG = [];
+    const u = i / 60;
+    const v = 1 - u;
 
-for (let i = 0; i <= CROSS_INPUTS; i++) {
+    pts.push({
+      x: v * v * v * p0.x + 3 * v * v * u * p1.x +
+         3 * v * u * u * p2.x + u * u * u * p3.x,
+      y: v * v * v * p0.y + 3 * v * v * u * p1.y +
+         3 * v * u * u * p2.y + u * u * u * p3.y
+    });
 
-  const row = [];
-
-  for (let j = 0; j < CROSS_OUTPUTS; j++) {
-
-    const g = 0.15 + 0.85 * crossHash(i * 31 + j * 7 + 1);
-
-    row.push(i === CROSS_INPUTS ? g * 0.5 : g);
+    if (i) {
+      cum.push(
+        cum[i - 1] +
+        Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+      );
+    }
 
   }
 
-  crossG.push(row);
+  return { pts, cum };
 
 }
 
-const crossInput = (i, t) =>
-  i === CROSS_INPUTS
-    ? 1
-    : 0.5 + 0.5 * Math.sin(t * (0.5 + 0.12 * i) + i * 1.7);
+function bgPathAt(path, f) {
 
-const clamp01 = v => Math.min(1, Math.max(0, v));
+  const target = bgClamp(f) * path.cum[60];
 
-let crossWidth = 0;
-let crossHeight = 0;
+  let i = 1;
 
-function resizeCross() {
+  while (i < 60 && path.cum[i] < target) i++;
 
-  const dpr =
-    Math.min(window.devicePixelRatio || 1, 2);
+  const a = path.pts[i - 1];
+  const b = path.pts[i];
+  const u =
+    (target - path.cum[i - 1]) /
+    ((path.cum[i] - path.cum[i - 1]) || 1);
 
-  crossWidth = window.innerWidth;
-  crossHeight = window.innerHeight;
-
-  crossCanvas.width = crossWidth * dpr;
-  crossCanvas.height = crossHeight * dpr;
-
-  crossCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {
+    x: bgLerp(a.x, b.x, u),
+    y: bgLerp(a.y, b.y, u),
+    angle: Math.atan2(b.y - a.y, b.x - a.x)
+  };
 
 }
 
-function drawCross(t) {
+let bgW = 0;
+let bgH = 0;
+let bg = null;
 
-  const N = CROSS_INPUTS;
-  const M = CROSS_OUTPUTS;
+function resizeBg() {
 
-  const navHeight = 80;
-  const availableHeight = crossHeight - navHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  const p = Math.min(
-    crossWidth / (M + 3.5),
-    availableHeight / (N + 4.8),
-    110
-  );
+  bgW = window.innerWidth;
+  bgH = window.innerHeight;
 
-  const x0 = (crossWidth - (M - 1) * p) / 2;
-  const y0 =
-    navHeight +
-    (availableHeight - (N + 4) * p) / 2 +
-    0.9 * p;
+  bgCanvas.width = bgW * dpr;
+  bgCanvas.height = bgH * dpr;
 
-  const colX = j => x0 + j * p;
-  const rowY = i => y0 + i * p;
-  const outY = rowY(N) + 1.1 * p;
-  const meter = 1.2 * p;
+  bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  /* build / run / take-apart cycle */
+  /* layout */
 
-  const m = t % CROSS_CYCLE;
-  const runTime = m - CROSS_BUILD;
+  const gY = bgH * 0.9;
+  const yA = Math.max(110, bgH * 0.14);
+  const dh = gY - yA;
+  const L = Math.min(80, Math.max(44, bgH * 0.09));
+  const PX = bgW * 0.22;
+  const LX = bgW * 0.62;
 
-  let built = 1;
-  let power = 0;
+  const start = { x: PX, y: gY - 0.6 * L };
+  const sep = { x: PX + 0.3 * bgW, y: gY - 0.78 * dh };
+  const apex = { x: sep.x + 0.14 * bgW, y: yA };
+  const end = { x: LX, y: gY - 0.62 * L };
 
-  if (m < CROSS_BUILD) {
+  bg = {
+    gY, dh, L, PX, LX, apex,
 
-    built = crossSmooth(m / CROSS_BUILD);
+    a1: bgPath(
+      start,
+      { x: PX + 0.01 * bgW, y: gY - 0.4 * dh },
+      { x: PX + 0.14 * bgW, y: gY - 0.62 * dh },
+      sep
+    ),
 
-  } else if (runTime < CROSS_RUN) {
+    a2: bgPath(
+      sep,
+      { x: sep.x + 0.07 * bgW, y: sep.y - 0.08 * dh },
+      { x: apex.x - 0.06 * bgW, y: apex.y },
+      apex
+    ),
 
-    power = clamp01(Math.min(runTime, CROSS_RUN - runTime));
+    a3: bgPath(
+      apex,
+      { x: apex.x + 0.05 * bgW, y: apex.y + 0.04 * dh },
+      { x: LX, y: gY - 0.55 * dh },
+      end
+    )
+  };
+
+}
+
+/* where the first stage is, how it points, what it is doing */
+
+function bgRocket(t) {
+
+  const D = T_LAND - T_APEX;
+
+  let p;
+  let flame = 0;
+  let tau = -1;
+
+  if (t < T_LIFTOFF) {
+
+    p = bgPathAt(bg.a1, 0);
+
+    flame = bgClamp((t - (T_LIFTOFF - 0.4)) / 0.4);
+
+  } else if (t < T_SEP) {
+
+    const u = (t - T_LIFTOFF) / (T_SEP - T_LIFTOFF);
+
+    p = bgPathAt(bg.a1, Math.pow(u, 1.8));
+
+    flame = t < T_MECO ? 1 : 1 - bgSmooth((t - T_MECO) / 0.2);
+
+  } else if (t < T_APEX) {
+
+    const u = (t - T_SEP) / (T_APEX - T_SEP);
+
+    p = bgPathAt(bg.a2, 1 - Math.pow(1 - u, 1.7));
+
+    if (t > T_BOOST && t < T_FLIP2 - 0.1) {
+      flame = 0.5 * Math.sin(Math.PI * (t - T_BOOST) / (T_FLIP2 - 0.1 - T_BOOST));
+    }
 
   } else {
 
-    built =
-      1 - crossSmooth((runTime - CROSS_RUN) / CROSS_TEAR);
+    tau = bgClamp((t - T_APEX) / D);
+
+    let s;
+
+    if (tau < TAU_LANDING_BURN) {
+
+      const u = tau / TAU_LANDING_BURN;
+
+      s = 1.12 * u * u - 0.4 * u * u * u;
+
+    } else {
+
+      const u = (tau - TAU_LANDING_BURN) / (1 - TAU_LANDING_BURN);
+
+      s = 0.72 + 0.28 * (1 - (1 - u) * (1 - u));
+
+      flame = t < T_LAND ? 0.9 - 0.45 * u : 0;
+
+    }
+
+    p = bgPathAt(bg.a3, s);
+
+    if (tau > TAU_ENTRY[0] && tau < TAU_ENTRY[1]) {
+      flame = 0.55 * Math.sin(
+        Math.PI * (tau - TAU_ENTRY[0]) / (TAU_ENTRY[1] - TAU_ENTRY[0])
+      );
+    }
 
   }
 
-  const rowProgress = i => clamp01((built - i * 0.06) / 0.45);
-  const colProgress = j => clamp01((built - 0.1 - j * 0.06) / 0.45);
+  /* attitude: along the path going up, flipped around to point
+     engines-first (nose opposite to the motion) coming down */
 
-  const deviceProgress = (i, j) =>
-    clamp01(
-      Math.min(
-        rowProgress(i) - (j + 1) / M,
-        colProgress(j) - i / (N + 1.1)
-      ) * 8
-    );
+  const sepAngle = bgPathAt(bg.a1, 1).angle;
+  const boostAngle = sepAngle + Math.PI;
+  const retro = p.angle + Math.PI;
 
-  const labelProgress = clamp01((built - 0.85) * 8);
+  let angle;
 
-  const x = [];
+  if (t < T_FLIP1) {
 
-  for (let i = 0; i <= N; i++) x.push(crossInput(i, t));
+    angle = p.angle;
 
-  /* partial[i][j] = current in column j just below row i */
+  } else if (t < T_BOOST) {
 
-  const partial = [];
+    angle = sepAngle + Math.PI * bgSmooth((t - T_FLIP1) / (T_BOOST - T_FLIP1));
 
-  for (let i = 0; i <= N; i++) {
+  } else if (t < T_FLIP2) {
 
-    partial.push(
-      crossG[i].map((g, j) =>
-        g * x[i] + (i ? partial[i - 1][j] : 0)
-      )
-    );
+    angle = boostAngle;
+
+  } else {
+
+    const turn =
+      (((retro - boostAngle) % (2 * Math.PI)) + 2 * Math.PI) %
+      (2 * Math.PI);
+
+    angle = boostAngle + turn * bgSmooth((t - T_FLIP2) / 1.6);
 
   }
 
-  /* remain[i][j] = conductance still ahead of column j in row i */
+  return {
+    x: p.x,
+    y: p.y,
+    angle,
+    flame,
+    stack: t < T_SEP,
+    fins: bgSmooth((t - T_FINS) / 0.8),
+    legs: bgSmooth((t - T_LEGS) / 0.9),
+    tau
+  };
 
-  const remain = crossG.map(row =>
-    row.map((_, j) =>
-      row.slice(j).reduce((a, b) => a + b, 0)
-    )
+}
+
+/* illustrative speed in m/s */
+
+function bgSpeed(t) {
+
+  if (t < T_LIFTOFF || t >= T_LAND) return 0;
+
+  if (t < T_SEP) {
+    return 2300 * Math.pow((t - T_LIFTOFF) / (T_SEP - T_LIFTOFF), 0.8);
+  }
+
+  if (t < T_APEX) {
+    return bgLerp(2300, 900, bgSmooth((t - T_SEP) / (T_APEX - T_SEP)));
+  }
+
+  const tau = (t - T_APEX) / (T_LAND - T_APEX);
+
+  const keys = [[0, 900], [0.3, 1500], [0.42, 600], [0.65, 200], [1, 0]];
+
+  for (let i = 1; i < keys.length; i++) {
+
+    if (tau <= keys[i][0]) {
+
+      return bgLerp(
+        keys[i - 1][1],
+        keys[i][1],
+        bgSmooth((tau - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]))
+      );
+
+    }
+
+  }
+
+  return 0;
+
+}
+
+function bgDrawRocket(ctx, r, t, rgb, fill, alpha) {
+
+  const L = bg.L;
+  const w = L * 0.11;
+
+  ctx.save();
+
+  ctx.translate(r.x, r.y);
+  ctx.rotate(r.angle);
+
+  if (r.flame > 0.02) {
+
+    const len = L * (0.3 + 0.9 * r.flame) * (0.85 + 0.15 * Math.sin(t * 45));
+    const x0 = -L / 2 - 0.07 * L;
+
+    ctx.fillStyle = `rgba(${rgb}, ${0.5 * alpha})`;
+
+    ctx.beginPath();
+    ctx.moveTo(x0, -w * 0.5);
+    ctx.lineTo(x0 - len, 0);
+    ctx.lineTo(x0, w * 0.5);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(${rgb}, ${0.8 * alpha})`;
+
+    ctx.beginPath();
+    ctx.moveTo(x0, -w * 0.25);
+    ctx.lineTo(x0 - len * 0.55, 0);
+    ctx.lineTo(x0, w * 0.25);
+    ctx.fill();
+
+  }
+
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = `rgba(${rgb}, ${0.8 * alpha})`;
+  ctx.fillStyle = `rgba(${fill}, 0.9)`;
+
+  ctx.beginPath();
+  ctx.rect(-L / 2, -w / 2, L, w);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-L / 2, -w * 0.35);
+  ctx.lineTo(-L / 2 - 0.07 * L, -w * 0.5);
+  ctx.lineTo(-L / 2 - 0.07 * L, w * 0.5);
+  ctx.lineTo(-L / 2, w * 0.35);
+  ctx.stroke();
+
+  if (r.stack) {
+
+    const x1 = L / 2 + 0.03 * L;
+    const x2 = x1 + 0.5 * L;
+
+    ctx.beginPath();
+    ctx.rect(x1, -w * 0.45, x2 - x1, w * 0.9);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, -w * 0.45);
+    ctx.quadraticCurveTo(x2 + 0.15 * L, -w * 0.4, x2 + 0.24 * L, 0);
+    ctx.quadraticCurveTo(x2 + 0.15 * L, w * 0.4, x2, w * 0.45);
+    ctx.fill();
+    ctx.stroke();
+
+  }
+
+  if (r.fins > 0.02) {
+
+    const f = r.fins * w * 0.9;
+    const x = L / 2 - 0.07 * L;
+
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+    ctx.moveTo(x, -w / 2);
+    ctx.lineTo(x, -w / 2 - f);
+    ctx.moveTo(x, w / 2);
+    ctx.lineTo(x, w / 2 + f);
+    ctx.stroke();
+
+  }
+
+  if (r.legs > 0.02) {
+
+    const out = 0.28 * L * r.legs;
+    const back = 0.12 * L * r.legs;
+
+    ctx.lineWidth = 1.5;
+
+    ctx.beginPath();
+    ctx.moveTo(-L / 2 + 0.08 * L, -w / 2);
+    ctx.lineTo(-L / 2 - back, -w / 2 - out);
+    ctx.moveTo(-L / 2 + 0.08 * L, w / 2);
+    ctx.lineTo(-L / 2 - back, w / 2 + out);
+    ctx.stroke();
+
+  }
+
+  ctx.restore();
+
+}
+
+function bgDust(ctx, x, age, rgb, alpha) {
+
+  if (age < 0 || age > 2) return;
+
+  const k = 1 - age / 2;
+
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = `rgba(${rgb}, ${0.45 * k * alpha})`;
+
+  ctx.beginPath();
+  ctx.ellipse(
+    x, bg.gY,
+    bg.L * (0.6 + 1.6 * age),
+    3 + 7 * age,
+    0, 0, Math.PI * 2
   );
+  ctx.stroke();
 
-  const columnScale = 3.5;
+}
+
+function drawBg(t) {
+
+  const g = bg;
+  const m = t % T_CYCLE;
+  const ctx = bgCtx;
 
   const rgb =
     document.body.classList.contains("light")
       ? "17, 17, 17"
       : "255, 255, 255";
 
-  const ctx = crossCtx;
+  const fill =
+    document.body.classList.contains("light")
+      ? "247, 247, 247"
+      : "10, 10, 10";
 
-  ctx.clearRect(0, 0, crossWidth, crossHeight);
+  const alpha =
+    bgSmooth(m / 0.8) * (1 - bgSmooth((m - (T_CYCLE - 1.5)) / 1.5));
 
-  ctx.lineCap = "butt";
+  ctx.clearRect(0, 0, bgW, bgH);
+
+  /* ground, pads, labels */
+
   ctx.lineWidth = 1;
-  ctx.setLineDash([]);
-  ctx.strokeStyle = `rgba(${rgb}, 0.16)`;
+  ctx.strokeStyle = `rgba(${rgb}, 0.18)`;
+
+  ctx.beginPath();
+  ctx.moveTo(0, g.gY);
+  ctx.lineTo(bgW, g.gY);
+  ctx.stroke();
+
+  ctx.strokeStyle = `rgba(${rgb}, 0.4)`;
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.moveTo(g.PX - g.L * 0.7, g.gY);
+  ctx.lineTo(g.PX + g.L * 0.7, g.gY);
+  ctx.stroke();
+
+  ctx.lineWidth = 1.5;
+
+  ctx.beginPath();
+  ctx.ellipse(g.LX, g.gY, g.L * 0.9, 5, 0, 0, Math.PI * 2);
+  ctx.moveTo(g.LX - g.L * 0.45, g.gY - 3);
+  ctx.lineTo(g.LX + g.L * 0.45, g.gY + 3);
+  ctx.moveTo(g.LX - g.L * 0.45, g.gY + 3);
+  ctx.lineTo(g.LX + g.L * 0.45, g.gY - 3);
+  ctx.stroke();
+
+  ctx.fillStyle = `rgba(${rgb}, 0.45)`;
+  ctx.font = "600 11px ui-monospace, Consolas, monospace";
+  ctx.textBaseline = "top";
+  ctx.textAlign = "center";
+
+  ctx.fillText("LAUNCH PAD", g.PX, g.gY + 14);
+  ctx.fillText("LANDING ZONE", g.LX, g.gY + 14);
+
+  /* path flown so far */
+
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 7]);
+  ctx.strokeStyle = `rgba(${rgb}, ${0.3 * alpha})`;
 
   ctx.beginPath();
 
-  for (let i = 0; i <= N; i++) {
+  for (let s = T_LIFTOFF; s < m; s += 0.15) {
 
-    const rp = rowProgress(i);
+    const q = bgRocket(s);
 
-    if (rp > 0) {
-
-      ctx.moveTo(x0 - p, rowY(i));
-      ctx.lineTo(x0 - p + rp * M * p, rowY(i));
-
-    }
+    if (s === T_LIFTOFF) ctx.moveTo(q.x, q.y);
+    else ctx.lineTo(q.x, q.y);
 
   }
 
-  for (let j = 0; j < M; j++) {
+  const r = bgRocket(m);
 
-    const cp = colProgress(j);
-
-    if (cp > 0) {
-
-      ctx.moveTo(colX(j), rowY(0));
-      ctx.lineTo(colX(j), rowY(0) + cp * (outY - rowY(0)));
-
-    }
-
-  }
-
+  ctx.lineTo(r.x, r.y);
   ctx.stroke();
-
-  ctx.fillStyle = `rgba(${rgb}, 0.9)`;
-
-  for (let i = 0; i <= N; i++) {
-
-    const rp = rowProgress(i);
-
-    if (rp > 0 && rp < 1) {
-
-      ctx.beginPath();
-      ctx.arc(x0 - p + rp * M * p, rowY(i), 3, 0, Math.PI * 2);
-      ctx.fill();
-
-    }
-
-  }
-
-  for (let j = 0; j < M; j++) {
-
-    const cp = colProgress(j);
-
-    if (cp > 0 && cp < 1) {
-
-      ctx.beginPath();
-      ctx.arc(
-        colX(j),
-        rowY(0) + cp * (outY - rowY(0)),
-        3,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-
-    }
-
-  }
-
-  const flow = (x1, y1, x2, y2, mag, s0) => {
-
-    if (mag < 0.02) return;
-
-    const dash = 2 + 8 * mag;
-
-    ctx.setLineDash([dash, 12 - dash]);
-    ctx.lineDashOffset = s0 - t * 30;
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = `rgba(${rgb}, ${0.25 + 0.6 * mag})`;
-
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-
-  };
-
-  if (power > 0) {
-
-    for (let i = 0; i <= N; i++) {
-
-      for (let j = 0; j < M; j++) {
-
-        flow(
-          colX(j) - p, rowY(i),
-          colX(j), rowY(i),
-          clamp01(x[i] * remain[i][j] / M) * power,
-          j * p
-        );
-
-      }
-
-    }
-
-    for (let j = 0; j < M; j++) {
-
-      for (let i = 0; i <= N; i++) {
-
-        flow(
-          colX(j), rowY(i),
-          colX(j), i === N ? outY : rowY(i + 1),
-          clamp01(partial[i][j] / columnScale) * power,
-          i * p
-        );
-
-      }
-
-    }
-
-  }
-
   ctx.setLineDash([]);
 
-  for (let i = 0; i <= N; i++) {
+  /* dust at liftoff and touchdown */
 
-    const ip = clamp01(rowProgress(i) * 6);
+  bgDust(ctx, g.PX, m - T_LIFTOFF, rgb, alpha);
+  bgDust(ctx, g.LX, m - T_LAND, rgb, alpha);
 
-    ctx.fillStyle =
-      `rgba(${rgb}, ${(0.3 + 0.6 * x[i] * power) * ip})`;
+  /* second stage flies on and fades */
 
-    ctx.beginPath();
-    ctx.arc(x0 - p, rowY(i), (3 + 3 * x[i] * power) * ip, 0, Math.PI * 2);
-    ctx.fill();
+  if (m > T_SEP && m < T_SEP + 4.2) {
 
-    for (let j = 0; j < M; j++) {
+    const d = m - T_SEP;
+    const a = bgPathAt(g.a1, 1);
+    const dx = Math.cos(a.angle);
+    const dy = Math.sin(a.angle);
+    const off = 0.95 * g.L + bgW * (0.08 * d + 0.03 * d * d);
 
-      const g = crossG[i][j];
-      const dv = deviceProgress(i, j);
-
-      if (dv <= 0) continue;
-
-      ctx.fillStyle =
-        `rgba(${rgb}, ${(0.25 + 0.65 * g * x[i] * power) * dv})`;
-
-      ctx.beginPath();
-      ctx.arc(colX(j), rowY(i), (2.5 + 3.5 * g) * dv, 0, Math.PI * 2);
-      ctx.fill();
-
-    }
-
-  }
-
-  for (let j = 0; j < M; j++) {
-
-    const op = clamp01((colProgress(j) - 0.85) * 8);
-
-    if (op <= 0) continue;
-
-    const len =
-      clamp01(partial[N][j] / columnScale) * meter * power;
-
-    ctx.fillStyle = `rgba(${rgb}, ${0.12 * op})`;
-    ctx.fillRect(colX(j) - 3, outY, 6, meter);
-
-    ctx.fillStyle = `rgba(${rgb}, 0.6)`;
-    ctx.fillRect(colX(j) - 3, outY, 6, len);
-
-    ctx.fillStyle = `rgba(${rgb}, ${0.9 * op})`;
-
-    ctx.beginPath();
-    ctx.arc(colX(j), outY + len, 4 * op, 0, Math.PI * 2);
-    ctx.fill();
-
-  }
-
-  /* probe: follow one input through one weight into one output */
-
-  if (power > 0) {
-
-    const k =
-      Math.floor(t / CROSS_CYCLE) * 5 +
-      Math.floor(runTime / CROSS_PROBE);
-
-    const u = (runTime % CROSS_PROBE) / CROSS_PROBE;
-
-    const pi = Math.floor(crossHash(k * 3 + 1) * N);
-    const pj = Math.floor(crossHash(k * 5 + 2) * M);
-
-    const env = Math.sin(Math.PI * u) * power;
-
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = `rgba(${rgb}, ${0.7 * env})`;
-
-    ctx.beginPath();
-    ctx.moveTo(x0 - p, rowY(pi));
-    ctx.lineTo(colX(pj), rowY(pi));
-    ctx.lineTo(colX(pj), outY);
-    ctx.stroke();
-
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = `rgba(${rgb}, ${0.8 * env})`;
-
-    ctx.beginPath();
-    ctx.arc(
-      colX(pj),
-      rowY(pi),
-      7 + 3.5 * crossG[pi][pj],
-      0,
-      Math.PI * 2
+    bgDrawRocket(
+      ctx,
+      {
+        x: a.x + dx * off,
+        y: a.y + dy * off,
+        angle: a.angle,
+        flame: 0.7,
+        stack: false,
+        fins: 0,
+        legs: 0
+      },
+      m, rgb, fill, alpha * (1 - d / 4.2) * 0.8
     );
-    ctx.stroke();
-
-    const rowLength = (pj + 1) * p;
-    const d = u * (rowLength + (outY - rowY(pi)));
-
-    ctx.fillStyle = `rgba(${rgb}, ${0.95 * env})`;
-
-    ctx.beginPath();
-    ctx.arc(
-      d <= rowLength ? x0 - p + d : colX(pj),
-      d <= rowLength ? rowY(pi) : rowY(pi) + (d - rowLength),
-      5,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
 
   }
 
-  ctx.fillStyle = `rgba(${rgb}, ${0.65 * labelProgress})`;
-  ctx.font = "600 14px ui-monospace, Consolas, monospace";
-  ctx.textBaseline = "middle";
+  bgDrawRocket(ctx, r, m, rgb, fill, alpha);
 
-  ctx.textAlign = "center";
-  ctx.fillText("x", x0 - p, rowY(0) - 0.6 * p);
-  ctx.fillText("W", x0 + (M - 1) * p / 2, rowY(0) - 0.6 * p);
+  /* readout beside the rocket */
 
-  ctx.textAlign = "right";
-  ctx.fillText("y", x0 - 0.5 * p, outY + meter / 2);
+  let phase = PHASES[0][1];
 
-  ctx.textAlign = "left";
-  ctx.fillText("b", colX(M - 1) + 0.6 * p, rowY(N));
+  for (const [pt, name] of PHASES) if (m >= pt) phase = name;
+
+  const hFrac = bgClamp((g.gY - 0.62 * g.L - r.y) / g.dh);
+  const alt = 100 * Math.pow(hFrac, 2.9);
+
+  const altText =
+    alt >= 10 ? `${Math.round(alt)} km`
+    : alt >= 1 ? `${alt.toFixed(1)} km`
+    : `${Math.round(alt * 1000)} m`;
+
+  const onLeft = r.x > bgW * 0.55;
+  const tx = r.x + (onLeft ? -1 : 1) * (g.L * 0.5 + 24);
+
+  ctx.textAlign = onLeft ? "right" : "left";
+  ctx.textBaseline = "alphabetic";
+
+  ctx.fillStyle = `rgba(${rgb}, ${0.75 * alpha})`;
+  ctx.font = "600 12px ui-monospace, Consolas, monospace";
+  ctx.fillText(phase, tx, r.y - 2);
+
+  ctx.fillStyle = `rgba(${rgb}, ${0.5 * alpha})`;
+  ctx.font = "500 11px ui-monospace, Consolas, monospace";
+  ctx.fillText(
+    `ALT ${altText} · ${Math.round(bgSpeed(m))} m/s`,
+    tx, r.y + 14
+  );
 
 }
 
-resizeCross();
+resizeBg();
 
 const reducedMotion =
-  window.matchMedia(
-    "(prefers-reduced-motion: reduce)"
-  ).matches;
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 if (reducedMotion) {
 
-  drawCross(CROSS_BUILD + 5);
+  drawBg(18);
 
   window.addEventListener("resize", () => {
 
-    resizeCross();
+    resizeBg();
 
-    drawCross(CROSS_BUILD + 5);
+    drawBg(18);
 
   });
 
 } else {
 
-  window.addEventListener("resize", resizeCross);
+  window.addEventListener("resize", resizeBg);
 
-  let crossTime = 0;
-  let crossLast = performance.now();
+  let bgTime = 0;
+  let bgLast = performance.now();
 
-  const crossFrame = now => {
+  const bgFrame = now => {
 
-    crossTime += Math.min(now - crossLast, 50) / 1000;
+    bgTime += Math.min(now - bgLast, 50) / 1000;
 
-    crossLast = now;
+    bgLast = now;
 
-    drawCross(crossTime);
+    drawBg(bgTime);
 
-    requestAnimationFrame(crossFrame);
+    requestAnimationFrame(bgFrame);
 
   };
 
-  requestAnimationFrame(crossFrame);
+  requestAnimationFrame(bgFrame);
 
 }
